@@ -12,6 +12,7 @@ export default function TransactionModal({
   type,
   customerName,
   remainingDebt,
+  initialData,
   onClose,
   onSave,
 }) {
@@ -21,14 +22,15 @@ export default function TransactionModal({
   const [error, setError] = useState('')
 
   const isDebt = type === 'debt'
+  const isEdit = Boolean(initialData)
 
   useEffect(() => {
     if (isOpen) {
-      setAmount('')
-      setNote('')
+      setAmount(initialData?.amount ? String(initialData.amount) : '')
+      setNote(initialData?.note || '')
       setError('')
     }
-  }, [isOpen, type])
+  }, [isOpen, type, initialData])
 
   if (!isOpen) return null
 
@@ -67,7 +69,13 @@ export default function TransactionModal({
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              {isDebt ? 'Catat Utang Baru' : 'Catat Pembayaran / Cicilan'}
+              {isEdit
+                ? isDebt
+                  ? 'Ubah Catatan Utang'
+                  : 'Ubah Catatan Bayar'
+                : isDebt
+                  ? 'Catat Utang Baru'
+                  : 'Catat Pembayaran / Cicilan'}
             </h2>
             <p className="text-sm text-slate-500">Pelanggan: {customerName}</p>
           </div>
@@ -164,7 +172,7 @@ export default function TransactionModal({
               }`}
             >
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isDebt ? 'Simpan Utang' : 'Simpan Bayar'}
+              {isEdit ? 'Simpan Perubahan' : isDebt ? 'Simpan Utang' : 'Simpan Bayar'}
             </button>
           </div>
         </form>

@@ -23,6 +23,7 @@ export default function CustomerDetail({
   onEditCustomer,
   onDeleteCustomer,
   onOpenTransaction,
+  onEditTransaction,
   onDeleteTransaction,
 }) {
   const waUrl = buildWaReminderUrl(customer.name, customer.phone, remainingDebt)
@@ -182,9 +183,9 @@ export default function CustomerDetail({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <span
-                      className={`text-sm font-bold ${
+                      className={`text-sm font-bold mr-1 ${
                         isDebt ? 'text-rose-600' : 'text-emerald-600'
                       }`}
                     >
@@ -193,12 +194,21 @@ export default function CustomerDetail({
                     </span>
                     <button
                       type="button"
+                      onClick={() => onEditTransaction(tx)}
+                      className="p-1.5 text-slate-400 hover:text-teal-700 rounded-lg cursor-pointer"
+                      title="Ubah nominal atau catatan"
+                      aria-label="Ubah nominal atau catatan"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => {
                         if (window.confirm('Hapus catatan transaksi ini?')) {
                           onDeleteTransaction(tx.id)
                         }
                       }}
-                      className="p-1.5 text-slate-300 hover:text-rose-600 rounded-lg cursor-pointer"
+                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
                       title="Hapus catatan"
                       aria-label="Hapus catatan"
                     >

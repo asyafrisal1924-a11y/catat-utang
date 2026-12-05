@@ -34,7 +34,7 @@ export default function App() {
 
   const [customerModalOpen, setCustomerModalOpen] = useState(false)
   const [editingCustomer, setEditingCustomer] = useState(null)
-  const [txModal, setTxModal] = useState({ open: false, type: 'debt' })
+  const [txModal, setTxModal] = useState({ open: false, type: 'debt', editingTx: null })
 
   // Cek sesi login Supabase
   useEffect(() => {
@@ -201,9 +201,23 @@ export default function App() {
     setSelectedCustomerId(null)
   }
 
-  // Simpan transaksi utang atau pembayaran
+  // Simpan transaksi baru atau perubahan transaksi (utang / pembayaran)
   async function handleSaveTransaction({ type, amount, note }) {
     if (!selectedCustomer) return
+
+    if (txModal.editingTx) {
+      const { data, error } = await supabase
+        .from('transactions')
+        .update({ amount, note })
+        .eq('id', txModal.editingTx.id)
+        .select()
+        .single()
+
+      if (error) throw error
+      setTransactions((prev) => prev.map((tx) => (tx.id === data.id ? data : tx)))
+      return
+    }
+
     const { data, error } = await supabase
       .from('transactions')
       .insert({
@@ -308,7 +322,12 @@ export default function App() {
               setCustomerModalOpen(true)
             }}
             onDeleteCustomer={handleDeleteCustomer}
-            onOpenTransaction={(type) => setTxModal({ open: true, type })}
+            onOpenTransaction={(type) =>
+              setTxModal({ open: true, type, editingTx: null })
+            }
+            onEditTransaction={(tx) =>
+              setTxModal({ open: true, type: tx.type, editingTx: tx })
+            }
             onDeleteTransaction={handleDeleteTransaction}
           />
         ) : (
@@ -470,7 +489,8 @@ export default function App() {
         type={txModal.type}
         customerName={selectedCustomer?.name || ''}
         remainingDebt={selectedCustomer ? debtByCustomer[selectedCustomer.id] || 0 : 0}
-        onClose={() => setTxModal((prev) => ({ ...prev, open: false }))}
+        initialData={txModal.editingTx}
+        onClose={() => setTxModal((prev) => ({ ...prev, open: false, editingTx: null }))}
         onSave={handleSaveTransaction}
       />
     </div>
