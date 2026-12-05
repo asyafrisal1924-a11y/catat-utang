@@ -20,6 +20,44 @@ import TransactionModal from './components/TransactionModal'
 import CustomerDetail from './components/CustomerDetail'
 import HistoryTab from './components/HistoryTab'
 
+const CARD_THEMES = [
+  {
+    id: 'teal',
+    label: 'Teal Segar',
+    gradient: 'from-teal-700 via-teal-800 to-emerald-900',
+    dot: 'bg-teal-500',
+    shadow: 'shadow-teal-900/15',
+  },
+  {
+    id: 'blue',
+    label: 'Biru Laut',
+    gradient: 'from-blue-600 via-blue-700 to-indigo-900',
+    dot: 'bg-blue-500',
+    shadow: 'shadow-blue-900/15',
+  },
+  {
+    id: 'violet',
+    label: 'Ungu Elegan',
+    gradient: 'from-violet-600 via-purple-700 to-indigo-900',
+    dot: 'bg-violet-500',
+    shadow: 'shadow-purple-900/15',
+  },
+  {
+    id: 'sunset',
+    label: 'Oranye Hangat',
+    gradient: 'from-amber-600 via-orange-600 to-rose-700',
+    dot: 'bg-orange-500',
+    shadow: 'shadow-orange-900/15',
+  },
+  {
+    id: 'dark',
+    label: 'Gelap Minimalis',
+    gradient: 'from-slate-800 via-slate-900 to-zinc-950',
+    dot: 'bg-slate-700',
+    shadow: 'shadow-slate-900/20',
+  },
+]
+
 export default function App() {
   const [session, setSession] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
@@ -36,6 +74,17 @@ export default function App() {
   const [customerModalOpen, setCustomerModalOpen] = useState(false)
   const [editingCustomer, setEditingCustomer] = useState(null)
   const [txModal, setTxModal] = useState({ open: false, type: 'debt', editingTx: null })
+  const [cardThemeId, setCardThemeId] = useState(
+    () => localStorage.getItem('catatutang_card_theme') || 'teal'
+  )
+
+  const activeCardTheme =
+    CARD_THEMES.find((t) => t.id === cardThemeId) || CARD_THEMES[0]
+
+  function handleSelectCardTheme(themeId) {
+    setCardThemeId(themeId)
+    localStorage.setItem('catatutang_card_theme', themeId)
+  }
 
   // Cek sesi login Supabase
   useEffect(() => {
@@ -336,17 +385,19 @@ export default function App() {
         ) : (
           <>
             {/* Kartu Total Piutang Warung */}
-            <div className="relative overflow-hidden bg-gradient-to-br from-teal-700 via-teal-800 to-emerald-900 rounded-3xl p-5 sm:p-6 text-white shadow-md shadow-teal-900/15">
+            <div
+              className={`relative overflow-hidden bg-gradient-to-br ${activeCardTheme.gradient} rounded-3xl p-5 sm:p-6 text-white shadow-md ${activeCardTheme.shadow} transition-colors duration-300`}
+            >
               <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-white/10 pointer-events-none" />
-              <div className="absolute right-10 -bottom-10 w-24 h-24 rounded-full bg-emerald-400/10 pointer-events-none" />
+              <div className="absolute right-10 -bottom-10 w-24 h-24 rounded-full bg-white/5 pointer-events-none" />
 
               <div className="relative space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-teal-100">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-white/85">
                     <Wallet className="w-3.5 h-3.5" />
                     Total Piutang Warung
                   </span>
-                  <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-medium text-teal-50 backdrop-blur-xs">
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-medium text-white backdrop-blur-xs">
                     {customers.length} Pelanggan
                   </span>
                 </div>
@@ -355,7 +406,7 @@ export default function App() {
                   {formatRupiah(totalPiutang)}
                 </p>
 
-                <div className="pt-1 flex flex-wrap items-center gap-2 text-xs text-teal-100">
+                <div className="pt-1 flex flex-wrap items-center justify-between gap-3 text-xs text-white/90">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/15">
                     <span
                       className={`w-2 h-2 rounded-full ${
@@ -366,6 +417,30 @@ export default function App() {
                       ? `${activeDebtorsCount} pelanggan masih kasbon`
                       : 'Semua pelanggan sudah lunas'}
                   </span>
+
+                  {/* Pilihan Warna Kartu */}
+                  <div
+                    className="flex items-center gap-1.5 bg-black/15 px-2 py-1 rounded-full"
+                    aria-label="Pilih warna kartu"
+                  >
+                    {CARD_THEMES.map((theme) => {
+                      const isSelected = theme.id === activeCardTheme.id
+                      return (
+                        <button
+                          key={theme.id}
+                          type="button"
+                          onClick={() => handleSelectCardTheme(theme.id)}
+                          title={theme.label}
+                          aria-label={`Pilih warna ${theme.label}`}
+                          className={`w-4 h-4 rounded-full ${theme.dot} transition-transform cursor-pointer ${
+                            isSelected
+                              ? 'ring-2 ring-white scale-110'
+                              : 'opacity-70 hover:opacity-100'
+                          }`}
+                        />
+                      )
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
