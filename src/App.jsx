@@ -9,9 +9,10 @@ import {
   ChevronRight,
   Loader2,
   RefreshCw,
+  Wallet,
 } from 'lucide-react'
 import { supabase, isSupabaseConfigured } from './lib/supabase'
-import { formatRupiah } from './lib/format'
+import { formatRupiah, getInitials } from './lib/format'
 import SetupGuide from './components/SetupGuide'
 import AuthPage from './components/AuthPage'
 import CustomerModal from './components/CustomerModal'
@@ -264,27 +265,29 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-10">
+    <div className="min-h-screen bg-slate-100/70 pb-12">
       {/* Header Atas */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
         <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
           <button
             type="button"
             onClick={() => setSelectedCustomerId(null)}
             className="flex items-center gap-2.5 cursor-pointer"
           >
-            <div className="w-8 h-8 rounded-lg bg-teal-700 text-white flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-600 to-emerald-700 text-white flex items-center justify-center shadow-xs">
               <BookOpen className="w-4 h-4" />
             </div>
-            <span className="font-bold text-slate-900 text-lg">CatatUtang</span>
+            <span className="font-extrabold tracking-tight text-slate-900 text-lg">
+              CatatUtang
+            </span>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={fetchData}
               disabled={dataLoading}
-              className="p-2 rounded-xl text-slate-500 hover:text-teal-700 hover:bg-slate-100 cursor-pointer"
+              className="p-2 rounded-xl text-slate-500 hover:text-teal-700 hover:bg-slate-100 transition-colors cursor-pointer"
               title="Muat ulang data"
               aria-label="Muat ulang data"
             >
@@ -293,7 +296,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
               title="Keluar akun"
             >
               <LogOut className="w-4 h-4" />
@@ -306,7 +309,7 @@ export default function App() {
       {/* Konten Utama */}
       <main className="max-w-2xl mx-auto px-4 pt-4 space-y-4">
         {dataError && (
-          <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl p-3.5">
+          <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm rounded-2xl p-3.5">
             {dataError}
           </div>
         )}
@@ -333,26 +336,46 @@ export default function App() {
         ) : (
           <>
             {/* Kartu Total Piutang Warung */}
-            <div className="bg-gradient-to-br from-teal-700 to-teal-900 rounded-2xl p-5 text-white shadow-sm">
-              <p className="text-xs font-medium uppercase tracking-wider text-teal-100">
-                Total Piutang Warung
-              </p>
-              <p className="text-3xl font-extrabold mt-1">
-                {formatRupiah(totalPiutang)}
-              </p>
-              <p className="text-xs text-teal-100 mt-2">
-                {activeDebtorsCount > 0
-                  ? `${activeDebtorsCount} pelanggan masih punya kasbon`
-                  : 'Semua pelanggan sudah lunas'}
-              </p>
+            <div className="relative overflow-hidden bg-gradient-to-br from-teal-700 via-teal-800 to-emerald-900 rounded-3xl p-5 sm:p-6 text-white shadow-md shadow-teal-900/15">
+              <div className="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-white/10 pointer-events-none" />
+              <div className="absolute right-10 -bottom-10 w-24 h-24 rounded-full bg-emerald-400/10 pointer-events-none" />
+
+              <div className="relative space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-teal-100">
+                    <Wallet className="w-3.5 h-3.5" />
+                    Total Piutang Warung
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-medium text-teal-50 backdrop-blur-xs">
+                    {customers.length} Pelanggan
+                  </span>
+                </div>
+
+                <p className="text-3xl sm:text-4xl font-extrabold tracking-tight tabular-nums">
+                  {formatRupiah(totalPiutang)}
+                </p>
+
+                <div className="pt-1 flex flex-wrap items-center gap-2 text-xs text-teal-100">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-black/15">
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        activeDebtorsCount > 0 ? 'bg-amber-400' : 'bg-emerald-400'
+                      }`}
+                    />
+                    {activeDebtorsCount > 0
+                      ? `${activeDebtorsCount} pelanggan masih kasbon`
+                      : 'Semua pelanggan sudah lunas'}
+                  </span>
+                </div>
+              </div>
             </div>
 
             {/* Tab Navigasi: Pelanggan vs Riwayat */}
-            <div className="grid grid-cols-2 bg-slate-200/70 p-1 rounded-xl">
+            <div className="grid grid-cols-2 bg-slate-200/80 p-1 rounded-2xl">
               <button
                 type="button"
                 onClick={() => setActiveTab('customers')}
-                className={`py-2 px-3 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                className={`py-2.5 px-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                   activeTab === 'customers'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -364,7 +387,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('history')}
-                className={`py-2 px-3 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                className={`py-2.5 px-3 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                   activeTab === 'history'
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
@@ -386,7 +409,7 @@ export default function App() {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Cari nama pelanggan..."
-                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600"
+                      className="w-full pl-10 pr-3.5 py-2.5 rounded-xl bg-white border border-slate-200/80 text-sm text-slate-900 placeholder:text-slate-400 shadow-xs focus:outline-none focus:ring-2 focus:ring-teal-600"
                     />
                   </div>
                   <button
@@ -395,7 +418,7 @@ export default function App() {
                       setEditingCustomer(null)
                       setCustomerModalOpen(true)
                     }}
-                    className="px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm flex items-center gap-1.5 shrink-0 shadow-xs cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-teal-600 to-emerald-700 hover:from-teal-700 hover:to-emerald-800 active:scale-[0.98] text-white font-semibold text-sm flex items-center gap-1.5 shrink-0 shadow-sm shadow-teal-700/20 transition-all cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Pelanggan</span>
@@ -404,54 +427,70 @@ export default function App() {
 
                 {/* Daftar Pelanggan */}
                 {dataLoading && customers.length === 0 ? (
-                  <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center">
+                  <div className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center shadow-xs">
                     <Loader2 className="w-6 h-6 text-teal-700 animate-spin mx-auto" />
                     <p className="text-sm text-slate-500 mt-2">Memuat daftar pelanggan...</p>
                   </div>
                 ) : filteredCustomers.length === 0 ? (
-                  <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
-                    <Users className="w-10 h-10 text-slate-300 mx-auto" />
-                    <p className="font-semibold text-slate-700">
+                  <div className="bg-white rounded-2xl border border-slate-200/80 p-10 text-center space-y-2.5 shadow-xs">
+                    <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                      <Users className="w-6 h-6" />
+                    </div>
+                    <p className="font-semibold text-slate-800">
                       {searchQuery ? 'Pelanggan tidak ditemukan' : 'Belum Ada Pelanggan'}
                     </p>
-                    <p className="text-sm text-slate-500">
+                    <p className="text-sm text-slate-500 max-w-xs mx-auto">
                       {searchQuery
                         ? 'Coba kata kunci nama lain.'
                         : 'Tekan tombol "+ Pelanggan" di atas untuk mulai mencatat kasbon.'}
                     </p>
                   </div>
                 ) : (
-                  <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-sm">
+                  <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden shadow-xs">
                     {filteredCustomers.map((c) => {
                       const debt = debtByCustomer[c.id] || 0
+                      const hasDebt = debt > 0
                       return (
                         <button
                           key={c.id}
                           type="button"
                           onClick={() => setSelectedCustomerId(c.id)}
-                          className="w-full text-left p-4 hover:bg-slate-50 active:bg-slate-100 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                          className="w-full text-left p-4 hover:bg-slate-50/90 active:bg-slate-100 transition-colors flex items-center justify-between gap-3 cursor-pointer"
                         >
-                          <div className="min-w-0">
-                            <p className="font-semibold text-slate-900 truncate">
-                              {c.name}
-                            </p>
-                            <p className="text-xs text-slate-400 truncate mt-0.5">
-                              {c.phone || 'Belum ada nomor WA'}
-                            </p>
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className={`w-10 h-10 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 ${
+                                hasDebt
+                                  ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200/70'
+                                  : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70'
+                              }`}
+                            >
+                              {getInitials(c.name)}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 truncate">
+                                {c.name}
+                              </p>
+                              <p className="text-xs text-slate-400 truncate mt-0.5">
+                                {c.phone || 'Belum ada nomor WA'}
+                              </p>
+                            </div>
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
                             <div className="text-right">
-                              <p
-                                className={`text-sm font-bold ${
-                                  debt > 0 ? 'text-rose-600' : 'text-emerald-600'
-                                }`}
-                              >
-                                {debt > 0 ? formatRupiah(debt) : 'Lunas'}
-                              </p>
-                              <p className="text-[11px] text-slate-400">
-                                {debt > 0 ? 'Sisa utang' : 'Tidak ada utang'}
-                              </p>
+                              {hasDebt ? (
+                                <>
+                                  <p className="text-sm font-bold tabular-nums text-rose-600">
+                                    {formatRupiah(debt)}
+                                  </p>
+                                  <p className="text-[11px] text-slate-400">Sisa utang</p>
+                                </>
+                              ) : (
+                                <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-xs font-semibold">
+                                  Lunas
+                                </span>
+                              )}
                             </div>
                             <ChevronRight className="w-4 h-4 text-slate-300" />
                           </div>

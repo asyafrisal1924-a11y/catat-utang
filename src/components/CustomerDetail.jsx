@@ -8,8 +8,9 @@ import {
   Phone,
   ArrowUpRight,
   ArrowDownLeft,
+  CheckCircle2,
 } from 'lucide-react'
-import { formatRupiah, formatDate, buildWaReminderUrl } from '../lib/format'
+import { formatRupiah, formatDate, buildWaReminderUrl, getInitials } from '../lib/format'
 
 /**
  * Halaman detail satu pelanggan: sisa utang, tombol catat utang/bayar,
@@ -28,6 +29,7 @@ export default function CustomerDetail({
 }) {
   const waUrl = buildWaReminderUrl(customer.name, customer.phone, remainingDebt)
   const canSendWa = Boolean(waUrl) && remainingDebt > 0
+  const hasDebt = remainingDebt > 0
 
   return (
     <div className="space-y-4">
@@ -36,9 +38,9 @@ export default function CustomerDetail({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900 py-1.5 pr-3 cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-slate-900 py-1.5 px-2.5 -ml-2.5 rounded-xl hover:bg-white transition-colors cursor-pointer"
         >
-          <ArrowLeft className="w-5 h-5" />
+          <ArrowLeft className="w-4 h-4" />
           Kembali
         </button>
 
@@ -46,7 +48,7 @@ export default function CustomerDetail({
           <button
             type="button"
             onClick={onEditCustomer}
-            className="p-2 rounded-xl text-slate-500 hover:text-teal-700 hover:bg-teal-50 cursor-pointer"
+            className="p-2 rounded-xl text-slate-500 hover:text-teal-700 hover:bg-white transition-colors cursor-pointer"
             title="Ubah data pelanggan"
             aria-label="Ubah data pelanggan"
           >
@@ -63,7 +65,7 @@ export default function CustomerDetail({
                 onDeleteCustomer(customer.id)
               }
             }}
-            className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+            className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-white transition-colors cursor-pointer"
             title="Hapus pelanggan"
             aria-label="Hapus pelanggan"
           >
@@ -73,29 +75,61 @@ export default function CustomerDetail({
       </div>
 
       {/* Kartu Info & Sisa Utang Pelanggan */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-        <div className="space-y-1">
-          <h2 className="text-xl font-bold text-slate-900">{customer.name}</h2>
-          <div className="flex items-center gap-1.5 text-sm text-slate-500">
-            <Phone className="w-4 h-4" />
-            <span>{customer.phone || 'Nomor WhatsApp belum diisi'}</span>
+      <div className="bg-white rounded-3xl border border-slate-200/80 p-5 shadow-sm space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-base shrink-0 ${
+                hasDebt
+                  ? 'bg-rose-50 text-rose-700 ring-1 ring-rose-200/70'
+                  : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/70'
+              }`}
+            >
+              {getInitials(customer.name)}
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold text-slate-900 truncate">{customer.name}</h2>
+              <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-0.5">
+                <Phone className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {customer.phone || 'Nomor WhatsApp belum diisi'}
+                </span>
+              </div>
+            </div>
           </div>
+
+          <span
+            className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 ${
+              hasDebt
+                ? 'bg-rose-50 text-rose-700 border border-rose-200/70'
+                : 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+            }`}
+          >
+            {hasDebt ? 'Kasbon' : 'Lunas'}
+          </span>
         </div>
 
-        <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+        <div
+          className={`rounded-2xl p-4 border ${
+            hasDebt
+              ? 'bg-gradient-to-br from-rose-50/80 to-orange-50/40 border-rose-100'
+              : 'bg-gradient-to-br from-emerald-50/80 to-teal-50/40 border-emerald-100'
+          }`}
+        >
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
             Sisa Utang Saat Ini
           </p>
           <p
-            className={`text-3xl font-extrabold mt-1 ${
-              remainingDebt > 0 ? 'text-rose-600' : 'text-emerald-600'
+            className={`text-3xl font-extrabold tabular-nums mt-1 ${
+              hasDebt ? 'text-rose-600' : 'text-emerald-600'
             }`}
           >
             {formatRupiah(remainingDebt)}
           </p>
-          {remainingDebt <= 0 && (
-            <p className="text-xs font-medium text-emerald-700 mt-1">
-              Lunas — tidak ada utang tersisa
+          {!hasDebt && (
+            <p className="text-xs font-medium text-emerald-700 mt-1.5 flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              Tidak ada utang tersisa
             </p>
           )}
         </div>
@@ -105,7 +139,7 @@ export default function CustomerDetail({
           <button
             type="button"
             onClick={() => onOpenTransaction('debt')}
-            className="py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+            className="py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-sm shadow-rose-600/20 transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             Catat Utang
@@ -113,7 +147,7 @@ export default function CustomerDetail({
           <button
             type="button"
             onClick={() => onOpenTransaction('payment')}
-            className="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+            className="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-semibold text-sm flex items-center justify-center gap-1.5 shadow-sm shadow-emerald-600/20 transition-all cursor-pointer"
           >
             <Minus className="w-4 h-4" />
             Catat Bayar
@@ -126,13 +160,13 @@ export default function CustomerDetail({
             href={waUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm transition-colors"
+            className="w-full py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] active:scale-[0.99] text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-sm shadow-emerald-500/20 transition-all"
           >
             <MessageCircle className="w-5 h-5" />
             Ingatkan via WhatsApp
           </a>
         ) : (
-          <div className="text-center text-xs text-slate-400 py-1">
+          <div className="text-center text-xs text-slate-400 py-0.5">
             {!customer.phone
               ? 'Isi nomor WhatsApp pelanggan (ikon pensil di atas) untuk mengaktifkan tombol pengingat.'
               : 'Tombol pengingat WhatsApp aktif jika masih ada sisa utang.'}
@@ -147,21 +181,21 @@ export default function CustomerDetail({
         </h3>
 
         {transactions.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-500">
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-8 text-center text-sm text-slate-500 shadow-xs">
             Belum ada catatan utang atau pembayaran untuk pelanggan ini.
           </div>
         ) : (
-          <div className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden shadow-xs">
             {transactions.map((tx) => {
               const isDebt = tx.type === 'debt'
               return (
                 <div key={tx.id} className="p-4 flex items-center justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
                     <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                         isDebt
-                          ? 'bg-rose-50 text-rose-600'
-                          : 'bg-emerald-50 text-emerald-600'
+                          ? 'bg-rose-50 text-rose-600 ring-1 ring-rose-100'
+                          : 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-100'
                       }`}
                     >
                       {isDebt ? (
@@ -177,15 +211,15 @@ export default function CustomerDetail({
                       {tx.note && (
                         <p className="text-sm text-slate-600 truncate">{tx.note}</p>
                       )}
-                      <p className="text-xs text-slate-400 mt-0.5">
+                      <p className="text-[11px] text-slate-400 mt-0.5">
                         {formatDate(tx.created_at)}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     <span
-                      className={`text-sm font-bold mr-1 ${
+                      className={`text-sm font-bold tabular-nums mr-1.5 ${
                         isDebt ? 'text-rose-600' : 'text-emerald-600'
                       }`}
                     >
@@ -195,7 +229,7 @@ export default function CustomerDetail({
                     <button
                       type="button"
                       onClick={() => onEditTransaction(tx)}
-                      className="p-1.5 text-slate-400 hover:text-teal-700 rounded-lg cursor-pointer"
+                      className="p-1.5 text-slate-400 hover:text-teal-700 hover:bg-teal-50 rounded-lg transition-colors cursor-pointer"
                       title="Ubah nominal atau catatan"
                       aria-label="Ubah nominal atau catatan"
                     >
@@ -208,7 +242,7 @@ export default function CustomerDetail({
                           onDeleteTransaction(tx.id)
                         }
                       }}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg cursor-pointer"
+                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                       title="Hapus catatan"
                       aria-label="Hapus catatan"
                     >

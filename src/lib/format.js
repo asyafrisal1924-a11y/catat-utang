@@ -56,3 +56,14 @@ export function buildWaReminderUrl(customerName, phone, remainingDebt) {
 
   return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(text)}`
 }
+
+/**
+ * Ambil maksimal 2 huruf inisial dari nama pelanggan untuk avatar.
+ */
+export function getInitials(name) {
+  if (!name) return '?'
+  const parts = name.trim().split(/\s+/)
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return (parts[0][0] + parts[1][0]).toUpperCase()
+}
+
