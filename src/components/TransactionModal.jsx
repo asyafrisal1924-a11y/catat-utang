@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { X, Loader2 } from 'lucide-react'
+import { X, Loader2, AlertTriangle } from 'lucide-react'
 import { formatRupiah } from '../lib/format'
 
 const QUICK_AMOUNTS = [10000, 20000, 50000, 100000]
@@ -20,15 +20,22 @@ export default function TransactionModal({
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [confirmOverpay, setConfirmOverpay] = useState(false)
 
   const isDebt = type === 'debt'
   const isEdit = Boolean(initialData)
+  const numAmount = Number(amount) || 0
+  const effectiveRemainingDebt = isEdit && !isDebt
+    ? remainingDebt + (Number(initialData?.amount) || 0)
+    : remainingDebt
+  const isOverpay = !isDebt && numAmount > 0 && numAmount > effectiveRemainingDebt
 
   useEffect(() => {
     if (isOpen) {
       setAmount(initialData?.amount ? String(initialData.amount) : '')
       setNote(initialData?.note || '')
       setError('')
+      setConfirmOverpay(false)
     }
   }, [isOpen, type, initialData])
 
@@ -37,13 +44,17 @@ export default function TransactionModal({
   function handleAmountChange(e) {
     const digitsOnly = e.target.value.replace(/\D/g, '')
     setAmount(digitsOnly)
+    setConfirmOverpay(false)
   }
 
   async function handleSubmit(e) {
     e.preventDefault()
-    const numAmount = Number(amount)
     if (!numAmount || numAmount <= 0) {
       setError('Masukkan nominal uang yang valid (lebih dari 0).')
+      return
+    }
+    if (isOverpay && !confirmOverpay) {
+      setConfirmOverpay(true)
       return
     }
 
@@ -122,7 +133,10 @@ export default function TransactionModal({
                 <button
                   key={val}
                   type="button"
-                  onClick={() => setAmount(String(val))}
+                  onClick={() => {
+                    setAmount(String(val))
+                    setConfirmOverpay(false)
+                  }}
                   className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-medium text-slate-700 cursor-pointer"
                 >
                   {formatRupiah(val)}
@@ -131,7 +145,10 @@ export default function TransactionModal({
               {!isDebt && remainingDebt > 0 && (
                 <button
                   type="button"
-                  onClick={() => setAmount(String(remainingDebt))}
+                  onClick={() => {
+                    setAmount(String(remainingDebt))
+                    setConfirmOverpay(false)
+                  }}
                   className="px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-100 border border-teal-200 text-xs font-semibold text-teal-800 cursor-pointer"
                 >
                   Lunasi ({formatRupiah(remainingDebt)})
@@ -154,6 +171,24 @@ export default function TransactionModal({
             />
           </div>
 
+          {isOverpay && (
+            <div className="bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm rounded-xl p-3 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-semibold">Nominal bayar melebihi sisa utang!</p>
+                <p>
+                  Sisa utang saat ini{' '}
+                  <strong className="tabular-nums">
+                    {formatRupiah(effectiveRemainingDebt)}
+                  </strong>
+                  . Jika sudah benar, klik{' '}
+                  <strong>{confirmOverpay ? 'Ya, Tetap Simpan' : 'Simpan Bayar'}</strong>{' '}
+                  sekali lagi untuk konfirmasi.
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="flex gap-2.5 pt-2">
             <button
               type="button"
@@ -168,11 +203,19 @@ export default function TransactionModal({
               className={`flex-1 py-2.5 px-4 rounded-xl text-white font-semibold flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer ${
                 isDebt
                   ? 'bg-rose-600 hover:bg-rose-700'
-                  : 'bg-emerald-600 hover:bg-emerald-700'
+                  : confirmOverpay
+                    ? 'bg-amber-600 hover:bg-amber-700'
+                    : 'bg-emerald-600 hover:bg-emerald-700'
               }`}
             >
               {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-              {isEdit ? 'Simpan Perubahan' : isDebt ? 'Simpan Utang' : 'Simpan Bayar'}
+              {confirmOverpay
+                ? 'Ya, Tetap Simpan'
+                : isEdit
+                  ? 'Simpan Perubahan'
+                  : isDebt
+                    ? 'Simpan Utang'
+                    : 'Simpan Bayar'}
             </button>
           </div>
         </form>

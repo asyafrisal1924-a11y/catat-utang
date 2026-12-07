@@ -10,9 +10,18 @@ import {
   Loader2,
   RefreshCw,
   Wallet,
+  WifiOff,
 } from 'lucide-react'
 import { supabase, isSupabaseConfigured } from './lib/supabase'
 import { formatRupiah, getInitials } from './lib/format'
+import {
+  enqueueAction,
+  flushOfflineQueue,
+  isNetworkError,
+  loadCache,
+  loadQueue,
+  saveCache,
+} from './lib/offlineQueue'
 import SetupGuide from './components/SetupGuide'
 import AuthPage from './components/AuthPage'
 import CustomerModal from './components/CustomerModal'
@@ -111,6 +120,10 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true)
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)
   const [isDemoMode, setIsDemoMode] = useState(false)
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  )
+  const [pendingSyncCount, setPendingSyncCount] = useState(0)
 
   const [customers, setCustomers] = useState([])
   const [transactions, setTransactions] = useState([])
@@ -166,37 +179,86 @@ export default function App() {
     return () => subscription.unsubscribe()
   }, [])
 
-  // Ambil data pelanggan & transaksi dari Supabase
+  // Ambil data pelanggan & transaksi dari Supabase (dengan paginasi & cache offline)
   const fetchData = useCallback(async () => {
     if (isDemoMode || !session?.user) return
+    const userId = session.user.id
     setDataLoading(true)
     setDataError('')
 
     try {
-      const [custRes, txRes] = await Promise.all([
-        supabase
-          .from('customers')
-          .select('*')
-          .order('created_at', { ascending: false }),
-        supabase
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        const cached = loadCache(userId)
+        if (cached) {
+          setCustomers(cached.customers || [])
+          setTransactions(cached.transactions || [])
+        }
+        setPendingSyncCount(loadQueue(userId).length)
+        return
+      }
+
+      const { remaining } = await flushOfflineQueue(userId, supabase)
+      setPendingSyncCount(remaining)
+
+      const custRes = await supabase
+        .from('customers')
+        .select('*')
+        .order('created_at', { ascending: false })
+      if (custRes.error) throw custRes.error
+
+      const PAGE_SIZE = 500
+      const allTx = []
+      let from = 0
+      while (true) {
+        const txRes = await supabase
           .from('transactions')
           .select('*')
-          .order('created_at', { ascending: false }),
-      ])
+          .order('created_at', { ascending: false })
+          .range(from, from + PAGE_SIZE - 1)
+        if (txRes.error) throw txRes.error
+        const batch = txRes.data || []
+        allTx.push(...batch)
+        if (batch.length < PAGE_SIZE) break
+        from += PAGE_SIZE
+      }
 
-      if (custRes.error) throw custRes.error
-      if (txRes.error) throw txRes.error
-
-      setCustomers(custRes.data || [])
-      setTransactions(txRes.data || [])
+      const nextCustomers = custRes.data || []
+      setCustomers(nextCustomers)
+      setTransactions(allTx)
+      saveCache(userId, nextCustomers, allTx)
     } catch (err) {
-      setDataError(
-        err?.message || 'Gagal memuat data. Pastikan tabel di Supabase sudah dibuat.'
-      )
+      if (isNetworkError(err)) {
+        const cached = loadCache(userId)
+        if (cached) {
+          setCustomers(cached.customers || [])
+          setTransactions(cached.transactions || [])
+        }
+        setPendingSyncCount(loadQueue(userId).length)
+      } else {
+        setDataError(
+          err?.message || 'Gagal memuat data. Pastikan tabel di Supabase sudah dibuat.'
+        )
+      }
     } finally {
       setDataLoading(false)
     }
-  }, [session?.user])
+  }, [isDemoMode, session?.user])
+
+  useEffect(() => {
+    function handleOnline() {
+      setIsOnline(true)
+      fetchData()
+    }
+    function handleOffline() {
+      setIsOnline(false)
+    }
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [fetchData])
 
   useEffect(() => {
     if (session?.user && !isDemoMode) {
@@ -300,29 +362,77 @@ export default function App() {
       return
     }
 
-    if (editingCustomer) {
-      const { data, error } = await supabase
-        .from('customers')
-        .update({ name, phone })
-        .eq('id', editingCustomer.id)
-        .select()
-        .single()
+    const userId = session.user.id
+    try {
+      if (editingCustomer) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          throw new Error('Failed to fetch')
+        }
+        const { data, error } = await supabase
+          .from('customers')
+          .update({ name, phone })
+          .eq('id', editingCustomer.id)
+          .select()
+          .single()
 
-      if (error) throw error
-      setCustomers((prev) => prev.map((c) => (c.id === data.id ? data : c)))
-    } else {
-      const { data, error } = await supabase
-        .from('customers')
-        .insert({
-          user_id: session.user.id,
+        if (error) throw error
+        const nextCustomers = customers.map((c) => (c.id === data.id ? data : c))
+        setCustomers(nextCustomers)
+        saveCache(userId, nextCustomers, transactions)
+      } else {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          throw new Error('Failed to fetch')
+        }
+        const { data, error } = await supabase
+          .from('customers')
+          .insert({
+            user_id: userId,
+            name,
+            phone,
+          })
+          .select()
+          .single()
+
+        if (error) throw error
+        const nextCustomers = [data, ...customers]
+        setCustomers(nextCustomers)
+        saveCache(userId, nextCustomers, transactions)
+      }
+    } catch (err) {
+      if (!isNetworkError(err)) throw err
+      if (editingCustomer) {
+        const nextCustomers = customers.map((c) =>
+          c.id === editingCustomer.id ? { ...c, name, phone } : c
+        )
+        setCustomers(nextCustomers)
+        saveCache(userId, nextCustomers, transactions)
+        setPendingSyncCount(
+          enqueueAction(userId, {
+            kind: 'update_customer',
+            id: editingCustomer.id,
+            payload: { name, phone },
+          })
+        )
+      } else {
+        const tempId = `offline-cust-${Date.now()}`
+        const offlineCust = {
+          id: tempId,
+          user_id: userId,
           name,
           phone,
-        })
-        .select()
-        .single()
-
-      if (error) throw error
-      setCustomers((prev) => [data, ...prev])
+          created_at: new Date().toISOString(),
+        }
+        const nextCustomers = [offlineCust, ...customers]
+        setCustomers(nextCustomers)
+        saveCache(userId, nextCustomers, transactions)
+        setPendingSyncCount(
+          enqueueAction(userId, {
+            kind: 'create_customer',
+            tempId,
+            payload: { name, phone },
+          })
+        )
+      }
     }
   }
 
@@ -334,14 +444,33 @@ export default function App() {
       return
     }
 
-    const { error } = await supabase.from('customers').delete().eq('id', customerId)
-    if (error) {
-      alert('Gagal menghapus pelanggan: ' + error.message)
-      return
+    const userId = session.user.id
+    const nextCustomers = customers.filter((c) => c.id !== customerId)
+    const nextTransactions = transactions.filter((tx) => tx.customer_id !== customerId)
+
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        throw new Error('Failed to fetch')
+      }
+      const { error } = await supabase.from('customers').delete().eq('id', customerId)
+      if (error) throw error
+      setCustomers(nextCustomers)
+      setTransactions(nextTransactions)
+      saveCache(userId, nextCustomers, nextTransactions)
+      setSelectedCustomerId(null)
+    } catch (err) {
+      if (isNetworkError(err)) {
+        setCustomers(nextCustomers)
+        setTransactions(nextTransactions)
+        saveCache(userId, nextCustomers, nextTransactions)
+        setPendingSyncCount(
+          enqueueAction(userId, { kind: 'delete_customer', id: customerId })
+        )
+        setSelectedCustomerId(null)
+      } else {
+        setDataError('Gagal menghapus pelanggan: ' + err.message)
+      }
     }
-    setCustomers((prev) => prev.filter((c) => c.id !== customerId))
-    setTransactions((prev) => prev.filter((tx) => tx.customer_id !== customerId))
-    setSelectedCustomerId(null)
   }
 
   // Simpan transaksi baru atau perubahan transaksi (utang / pembayaran)
@@ -369,33 +498,90 @@ export default function App() {
       return
     }
 
-    if (txModal.editingTx) {
+    const userId = session.user.id
+    try {
+      if (txModal.editingTx) {
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          throw new Error('Failed to fetch')
+        }
+        const { data, error } = await supabase
+          .from('transactions')
+          .update({ amount, note })
+          .eq('id', txModal.editingTx.id)
+          .select()
+          .single()
+
+        if (error) throw error
+        const nextTransactions = transactions.map((tx) =>
+          tx.id === data.id ? data : tx
+        )
+        setTransactions(nextTransactions)
+        saveCache(userId, customers, nextTransactions)
+        return
+      }
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        throw new Error('Failed to fetch')
+      }
       const { data, error } = await supabase
         .from('transactions')
-        .update({ amount, note })
-        .eq('id', txModal.editingTx.id)
+        .insert({
+          user_id: userId,
+          customer_id: selectedCustomer.id,
+          type,
+          amount,
+          note,
+        })
         .select()
         .single()
 
       if (error) throw error
-      setTransactions((prev) => prev.map((tx) => (tx.id === data.id ? data : tx)))
-      return
+      const nextTransactions = [data, ...transactions]
+      setTransactions(nextTransactions)
+      saveCache(userId, customers, nextTransactions)
+    } catch (err) {
+      if (!isNetworkError(err)) throw err
+      if (txModal.editingTx) {
+        const nextTransactions = transactions.map((tx) =>
+          tx.id === txModal.editingTx.id ? { ...tx, amount, note } : tx
+        )
+        setTransactions(nextTransactions)
+        saveCache(userId, customers, nextTransactions)
+        setPendingSyncCount(
+          enqueueAction(userId, {
+            kind: 'update_transaction',
+            id: txModal.editingTx.id,
+            payload: { amount, note },
+          })
+        )
+      } else {
+        const tempId = `offline-tx-${Date.now()}`
+        const offlineTx = {
+          id: tempId,
+          user_id: userId,
+          customer_id: selectedCustomer.id,
+          type,
+          amount,
+          note,
+          created_at: new Date().toISOString(),
+        }
+        const nextTransactions = [offlineTx, ...transactions]
+        setTransactions(nextTransactions)
+        saveCache(userId, customers, nextTransactions)
+        setPendingSyncCount(
+          enqueueAction(userId, {
+            kind: 'create_transaction',
+            tempId,
+            payload: {
+              customer_id: selectedCustomer.id,
+              type,
+              amount,
+              note,
+            },
+          })
+        )
+      }
     }
-
-    const { data, error } = await supabase
-      .from('transactions')
-      .insert({
-        user_id: session.user.id,
-        customer_id: selectedCustomer.id,
-        type,
-        amount,
-        note,
-      })
-      .select()
-      .single()
-
-    if (error) throw error
-    setTransactions((prev) => [data, ...prev])
   }
 
   async function handleDeleteTransaction(txId) {
@@ -404,12 +590,27 @@ export default function App() {
       return
     }
 
-    const { error } = await supabase.from('transactions').delete().eq('id', txId)
-    if (error) {
-      alert('Gagal menghapus catatan: ' + error.message)
-      return
+    const userId = session.user.id
+    const nextTransactions = transactions.filter((tx) => tx.id !== txId)
+    try {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        throw new Error('Failed to fetch')
+      }
+      const { error } = await supabase.from('transactions').delete().eq('id', txId)
+      if (error) throw error
+      setTransactions(nextTransactions)
+      saveCache(userId, customers, nextTransactions)
+    } catch (err) {
+      if (isNetworkError(err)) {
+        setTransactions(nextTransactions)
+        saveCache(userId, customers, nextTransactions)
+        setPendingSyncCount(
+          enqueueAction(userId, { kind: 'delete_transaction', id: txId })
+        )
+      } else {
+        setDataError('Gagal menghapus catatan: ' + err.message)
+      }
     }
-    setTransactions((prev) => prev.filter((tx) => tx.id !== txId))
   }
 
   async function handleLogout() {
@@ -498,6 +699,26 @@ export default function App() {
             >
               Masuk / Daftar
             </button>
+          </div>
+        )}
+
+        {(!isOnline || pendingSyncCount > 0) && !isDemoMode && (
+          <div className="bg-slate-800 text-white text-xs sm:text-sm rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2">
+              <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
+              {!isOnline
+                ? 'Sedang offline — perubahan disimpan di perangkat dan akan sinkron otomatis saat online.'
+                : `${pendingSyncCount} perubahan offline menunggu sinkronisasi.`}
+            </span>
+            {isOnline && (
+              <button
+                type="button"
+                onClick={fetchData}
+                className="shrink-0 px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold cursor-pointer"
+              >
+                Sinkronkan
+              </button>
+            )}
           </div>
         )}
 

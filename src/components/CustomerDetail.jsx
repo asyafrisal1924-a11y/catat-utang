@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   ArrowLeft,
   Plus,
@@ -11,6 +12,9 @@ import {
   CheckCircle2,
 } from 'lucide-react'
 import { formatRupiah, formatDate, buildWaReminderUrl, getInitials } from '../lib/format'
+import ConfirmModal from './ConfirmModal'
+
+const PAGE_SIZE = 20
 
 /**
  * Halaman detail satu pelanggan: sisa utang, tombol catat utang/bayar,
@@ -27,9 +31,13 @@ export default function CustomerDetail({
   onEditTransaction,
   onDeleteTransaction,
 }) {
+  const [confirmState, setConfirmState] = useState(null)
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
+
   const waUrl = buildWaReminderUrl(customer.name, customer.phone, remainingDebt)
   const canSendWa = Boolean(waUrl) && remainingDebt > 0
   const hasDebt = remainingDebt > 0
+  const visibleTransactions = transactions.slice(0, visibleCount)
 
   return (
     <div className="space-y-4">
@@ -56,15 +64,13 @@ export default function CustomerDetail({
           </button>
           <button
             type="button"
-            onClick={() => {
-              if (
-                window.confirm(
-                  `Hapus pelanggan "${customer.name}" beserta seluruh riwayat utangnya?`
-                )
-              ) {
-                onDeleteCustomer(customer.id)
-              }
-            }}
+            onClick={() =>
+              setConfirmState({
+                title: 'Hapus Pelanggan?',
+                message: `Hapus pelanggan "${customer.name}" beserta seluruh riwayat utangnya?`,
+                onConfirm: () => onDeleteCustomer(customer.id),
+              })
+            }
             className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-white transition-colors cursor-pointer"
             title="Hapus pelanggan"
             aria-label="Hapus pelanggan"
@@ -186,7 +192,7 @@ export default function CustomerDetail({
           </div>
         ) : (
           <div className="bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden shadow-xs">
-            {transactions.map((tx) => {
+            {visibleTransactions.map((tx) => {
               const isDebt = tx.type === 'debt'
               return (
                 <div key={tx.id} className="p-4 flex items-center justify-between gap-3">
@@ -237,11 +243,13 @@ export default function CustomerDetail({
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (window.confirm('Hapus catatan transaksi ini?')) {
-                          onDeleteTransaction(tx.id)
-                        }
-                      }}
+                      onClick={() =>
+                        setConfirmState({
+                          title: 'Hapus Catatan?',
+                          message: `Hapus catatan ${tx.type === 'debt' ? 'utang' : 'pembayaran'} sebesar ${formatRupiah(tx.amount)}?`,
+                          onConfirm: () => onDeleteTransaction(tx.id),
+                        })
+                      }
                       className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
                       title="Hapus catatan"
                       aria-label="Hapus catatan"
@@ -254,7 +262,25 @@ export default function CustomerDetail({
             })}
           </div>
         )}
+
+        {transactions.length > visibleCount && (
+          <button
+            type="button"
+            onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
+            className="w-full py-2.5 rounded-xl bg-white border border-slate-200/80 text-sm font-semibold text-teal-700 hover:bg-slate-50 transition-colors cursor-pointer"
+          >
+            Muat lebih banyak ({transactions.length - visibleCount} tersisa)
+          </button>
+        )}
       </div>
+
+      <ConfirmModal
+        isOpen={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        message={confirmState?.message || ''}
+        onConfirm={() => confirmState?.onConfirm?.()}
+        onClose={() => setConfirmState(null)}
+      />
     </div>
   )
 }
