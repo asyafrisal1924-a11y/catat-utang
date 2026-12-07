@@ -58,9 +58,59 @@ const CARD_THEMES = [
   },
 ]
 
+const DEMO_CUSTOMERS = [
+  {
+    id: 'demo-cust-1',
+    name: 'Bu Siti (RT 03)',
+    phone: '081234567890',
+    created_at: new Date(Date.now() - 86400000 * 3).toISOString(),
+  },
+  {
+    id: 'demo-cust-2',
+    name: 'Pak Budi Bengkel',
+    phone: '085612345678',
+    created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
+  },
+  {
+    id: 'demo-cust-3',
+    name: 'Mas Agus',
+    phone: '',
+    created_at: new Date(Date.now() - 86400000).toISOString(),
+  },
+]
+
+const DEMO_TRANSACTIONS = [
+  {
+    id: 'demo-tx-1',
+    customer_id: 'demo-cust-1',
+    type: 'debt',
+    amount: 45000,
+    note: 'Beras 3kg & minyak goreng',
+    created_at: new Date(Date.now() - 3600000 * 20).toISOString(),
+  },
+  {
+    id: 'demo-tx-2',
+    customer_id: 'demo-cust-1',
+    type: 'payment',
+    amount: 20000,
+    note: 'Cicil sebagian',
+    created_at: new Date(Date.now() - 3600000 * 5).toISOString(),
+  },
+  {
+    id: 'demo-tx-3',
+    customer_id: 'demo-cust-2',
+    type: 'debt',
+    amount: 32000,
+    note: 'Kopi, gula, rokok',
+    created_at: new Date(Date.now() - 3600000 * 10).toISOString(),
+  },
+]
+
 export default function App() {
   const [session, setSession] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false)
+  const [isDemoMode, setIsDemoMode] = useState(false)
 
   const [customers, setCustomers] = useState([])
   const [transactions, setTransactions] = useState([])
@@ -100,9 +150,13 @@ export default function App() {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    } = supabase.auth.onAuthStateChange((event, newSession) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true)
+      }
       setSession(newSession)
       if (!newSession) {
+        setIsPasswordRecovery(false)
         setCustomers([])
         setTransactions([])
         setSelectedCustomerId(null)
@@ -114,7 +168,7 @@ export default function App() {
 
   // Ambil data pelanggan & transaksi dari Supabase
   const fetchData = useCallback(async () => {
-    if (!session?.user) return
+    if (isDemoMode || !session?.user) return
     setDataLoading(true)
     setDataError('')
 
@@ -145,10 +199,10 @@ export default function App() {
   }, [session?.user])
 
   useEffect(() => {
-    if (session?.user) {
+    if (session?.user && !isDemoMode) {
       fetchData()
     }
-  }, [session?.user, fetchData])
+  }, [session?.user, isDemoMode, fetchData])
 
   // Hitung sisa utang per pelanggan dan total piutang warung
   const { debtByCustomer, totalPiutang, activeDebtorsCount } = useMemo(() => {
@@ -212,8 +266,40 @@ export default function App() {
     return transactions.filter((tx) => tx.customer_id === selectedCustomerId)
   }, [transactions, selectedCustomerId])
 
+  function handleStartDemo() {
+    setIsDemoMode(true)
+    setCustomers(DEMO_CUSTOMERS)
+    setTransactions(DEMO_TRANSACTIONS)
+    setSelectedCustomerId(null)
+    setDataError('')
+  }
+
+  function handleExitDemo() {
+    setIsDemoMode(false)
+    setCustomers([])
+    setTransactions([])
+    setSelectedCustomerId(null)
+  }
+
   // Simpan pelanggan baru atau perubahan pelanggan
   async function handleSaveCustomer({ name, phone }) {
+    if (isDemoMode) {
+      if (editingCustomer) {
+        setCustomers((prev) =>
+          prev.map((c) => (c.id === editingCustomer.id ? { ...c, name, phone } : c))
+        )
+      } else {
+        const newCust = {
+          id: `demo-cust-${Date.now()}`,
+          name,
+          phone,
+          created_at: new Date().toISOString(),
+        }
+        setCustomers((prev) => [newCust, ...prev])
+      }
+      return
+    }
+
     if (editingCustomer) {
       const { data, error } = await supabase
         .from('customers')
@@ -241,6 +327,13 @@ export default function App() {
   }
 
   async function handleDeleteCustomer(customerId) {
+    if (isDemoMode) {
+      setCustomers((prev) => prev.filter((c) => c.id !== customerId))
+      setTransactions((prev) => prev.filter((tx) => tx.customer_id !== customerId))
+      setSelectedCustomerId(null)
+      return
+    }
+
     const { error } = await supabase.from('customers').delete().eq('id', customerId)
     if (error) {
       alert('Gagal menghapus pelanggan: ' + error.message)
@@ -254,6 +347,27 @@ export default function App() {
   // Simpan transaksi baru atau perubahan transaksi (utang / pembayaran)
   async function handleSaveTransaction({ type, amount, note }) {
     if (!selectedCustomer) return
+
+    if (isDemoMode) {
+      if (txModal.editingTx) {
+        setTransactions((prev) =>
+          prev.map((tx) =>
+            tx.id === txModal.editingTx.id ? { ...tx, amount, note } : tx
+          )
+        )
+      } else {
+        const newTx = {
+          id: `demo-tx-${Date.now()}`,
+          customer_id: selectedCustomer.id,
+          type,
+          amount,
+          note,
+          created_at: new Date().toISOString(),
+        }
+        setTransactions((prev) => [newTx, ...prev])
+      }
+      return
+    }
 
     if (txModal.editingTx) {
       const { data, error } = await supabase
@@ -285,6 +399,11 @@ export default function App() {
   }
 
   async function handleDeleteTransaction(txId) {
+    if (isDemoMode) {
+      setTransactions((prev) => prev.filter((tx) => tx.id !== txId))
+      return
+    }
+
     const { error } = await supabase.from('transactions').delete().eq('id', txId)
     if (error) {
       alert('Gagal menghapus catatan: ' + error.message)
@@ -294,6 +413,10 @@ export default function App() {
   }
 
   async function handleLogout() {
+    if (isDemoMode) {
+      handleExitDemo()
+      return
+    }
     await supabase.auth.signOut()
   }
 
@@ -309,8 +432,14 @@ export default function App() {
     )
   }
 
-  if (!session) {
-    return <AuthPage />
+  if ((!session && !isDemoMode) || isPasswordRecovery) {
+    return (
+      <AuthPage
+        onStartDemo={handleStartDemo}
+        isPasswordRecovery={isPasswordRecovery}
+        onPasswordResetComplete={() => setIsPasswordRecovery(false)}
+      />
+    )
   }
 
   return (
@@ -357,6 +486,21 @@ export default function App() {
 
       {/* Konten Utama */}
       <main className="max-w-2xl mx-auto px-4 pt-4 space-y-4">
+        {isDemoMode && (
+          <div className="bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <span>
+              <strong>Mode Demo:</strong> Data hanya tersimpan sementara di browser.
+            </span>
+            <button
+              type="button"
+              onClick={handleExitDemo}
+              className="shrink-0 px-2.5 py-1 rounded-lg bg-amber-900 text-white text-xs font-semibold hover:bg-amber-800 cursor-pointer"
+            >
+              Masuk / Daftar
+            </button>
+          </div>
+        )}
+
         {dataError && (
           <div className="bg-rose-50 border border-rose-200 text-rose-700 text-sm rounded-2xl p-3.5">
             {dataError}
